@@ -1,11 +1,37 @@
 {
-    "reserve": [
-        {"username": "654321",
-        "password": "123456",
-        "time": ["09:00","22:00"],
-        "roomid":"11047",
-        "seatid":["123"],
-        "daysofweek": ["Monday" , "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+  "reserve": [
+    {
+      "username": "XXXXXXXX",
+      "password": "XXXXXXXX",
+      "time": ["09:00", "13:00"],
+      "roomid": "11047",
+      "seatid": ["123"],
+      "daysofweek": [
+        "Monday", "Tuesday", "Wednesday",
+        "Thursday", "Friday", "Saturday", "Sunday"
+      ]
+    },
+    {
+      "username": "XXXXXXXX",
+      "password": "XXXXXXXX",
+      "time": ["13:30", "17:30"],
+      "roomid": "11047",
+      "seatid": ["123"],
+      "daysofweek": [
+        "Monday", "Tuesday", "Wednesday",
+        "Thursday", "Friday", "Saturday", "Sunday"
+      ]
+    },
+    {
+      "username": "XXXXXXXX",
+      "password": "XXXXXXXX",
+      "time": ["17:30", "21:30"],
+      "roomid": "11047",
+      "seatid": ["123"],
+      "daysofweek": [
+        "Monday", "Tuesday", "Wednesday",
+        "Thursday", "Friday", "Saturday", "Sunday"
+      ]
     }
-    ]
+  ]
 }
