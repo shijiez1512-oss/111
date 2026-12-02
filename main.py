@@ -23,8 +23,8 @@ get_current_dayofweek = lambda action: (
 )
 
 
-SLEEPTIME = 0.2  # 每次抢座的间隔
-ENDTIME = "19:01:00"  # 根据学校的预约座位时间+1min即可
+SLEEPTIME = 0.3  # 每次抢座的间隔
+ENDTIME = "19:02:00"  # 根据学校的预约座位时间+1min即可
 
 ENABLE_SLIDER = True  # 是否有滑块验证
 MAX_ATTEMPT = 3  # 最大尝试次数
