@@ -231,67 +231,45 @@ class reserve:
         tl = max_loc
         return tl[0]
 
-  def submit(self, times, roomid, seatid, action):
+    def submit(self, times, roomid, seatid, action):
+        if self.enable_slider:
+            raise RuntimeError("此预约需要滑块验证，请在学习通官方页面完成预约")
 
-    if isinstance(seatid, str):
-        seatid = [seatid]
+        if isinstance(seatid, str):
+            seatid = [seatid]
 
-    for seat in seatid:
+        for seat in seatid:
+            attempts_left = self.max_attempt
 
-        attempts_left = self.max_attempt
-
-        while attempts_left > 0:
-
-            try:
-
-                token, value = self._get_page_token(
-                    self.url.format(roomid, seat),
-                    require_value=True
-                )
-
-                if not token or not value:
-                    raise RuntimeError("获取预约页面参数失败")
-
-                captcha = (
-                    self.resolve_captcha()
-                    if self.enable_slider
-                    else ""
-                )
-
-                if self.enable_slider and not captcha:
-                    raise RuntimeError("验证码未取得有效验证结果")
-
-                suc = self.get_submit(
-                    self.submit_url,
-                    times=times,
-                    token=token,
-                    roomid=roomid,
-                    seatid=seat,
-                    captcha=captcha,
-                    action=action,
-                    value=value,
-                )
-
-                if suc:
-                    logging.info(
-                        f"预约成功：{times[0]}-{times[1]}，座位{seat}"
+            while attempts_left > 0:
+                try:
+                    token, value = self._get_page_token(
+                        self.url.format(roomid, seat), require_value=True
                     )
-                    return True
+                    if not token or not value:
+                        raise RuntimeError("获取预约页面参数失败")
 
-            except Exception:
+                    if self.get_submit(
+                        self.submit_url,
+                        times=times,
+                        token=token,
+                        roomid=roomid,
+                        seatid=seat,
+                        action=action,
+                        value=value,
+                    ):
+                        logging.info(f"预约成功：{times[0]}-{times[1]}，座位{seat}")
+                        return True
+                except Exception:
+                    logging.exception(f"预约请求异常：{times}，座位{seat}")
 
-                logging.exception(
-                    f"预约请求异常：{times}，座位{seat}"
-                )
+                attempts_left -= 1
+                if attempts_left > 0:
+                    time.sleep(self.sleep_time)
 
-            attempts_left -= 1
+        return False
 
-            if attempts_left > 0:
-                time.sleep(self.sleep_time)
-
-    return False
-
-  def get_submit(
+    def get_submit(
         self, url, times, token, roomid, seatid, captcha="", action=False, value=""
     ):
         delta_day = 1 if self.reserve_next_day else 0
