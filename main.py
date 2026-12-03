@@ -31,84 +31,197 @@ MAX_ATTEMPT = 3  # 最大尝试次数
 RESERVE_NEXT_DAY = False  # 预约明天而不是今天的
 
 
-def login_and_reserve(users, usernames, passwords, action, success_list=None):
-    logging.info(
-        f"Global settings: \nSLEEPTIME: {SLEEPTIME}\nENDTIME: {ENDTIME}\nENABLE_SLIDER: {ENABLE_SLIDER}\nRESERVE_NEXT_DAY: {RESERVE_NEXT_DAY}"
+def create_logged_in_session(username, password):
+    s = reserve(
+        sleep_time=SLEEPTIME,
+        max_attempt=MAX_ATTEMPT,
+        enable_slider=ENABLE_SLIDER,
+        reserve_next_day=RESERVE_NEXT_DAY,
     )
-    if action and len(usernames.split(",")) != len(users):
-        raise Exception("user number should match the number of config")
+
+    s.get_login_status()
+
+    login_ok, login_msg = s.login(username, password)
+
+    if not login_ok:
+        raise RuntimeError(f"学习通登录失败：{login_msg}")
+
+    s.requests.headers.update({
+        "Host": "office.chaoxing.com"
+    })
+
+    logging.info("学习通登录成功，Session 已创建")
+
+    return s
+
+
+def login_and_reserve(users, s, action, success_list=None):
+
     if success_list is None:
         success_list = [False] * len(users)
+
     current_dayofweek = get_current_dayofweek(action)
+
     for index, user in enumerate(users):
-        username, password, times, roomid, seatid, daysofweek = user.values()
-        if action:
-            username, password = (
-                usernames.split(",")[index],
-                passwords.split(",")[index],
-            )
+
+        times = user["time"]
+        roomid = user["roomid"]
+        seatid = user["seatid"]
+        daysofweek = user["daysofweek"]
+
+        # 判断今天是否需要预约
         if current_dayofweek not in daysofweek:
-            logging.info("Today not set to reserve")
             continue
-        if not success_list[index]:
-            logging.info(
-                f"----------- {username} -- {times} -- {seatid} try -----------"
-            )
-            s = reserve(
-                sleep_time=SLEEPTIME,
-                max_attempt=MAX_ATTEMPT,
-                enable_slider=ENABLE_SLIDER,
-                reserve_next_day=RESERVE_NEXT_DAY,
-            )
-            s.get_login_status()
-            s.login(username, password)
-            s.requests.headers.update({"Host": "office.chaoxing.com"})
-            suc = s.submit(times, roomid, seatid, action)
-            success_list[index] = suc
+
+        # 已经预约成功的时间段不再重复提交
+        if success_list[index]:
+            continue
+
+        logging.info(
+            f"----------- {times} -- {seatid} try -----------"
+        )
+
+        # 直接使用传入的同一个 Session
+        suc = s.submit(
+            times,
+            roomid,
+            seatid,
+            action
+        )
+
+        success_list[index] = bool(suc)
+
+        if suc:
+            logging.info(f"预约成功：{times}")
+        else:
+            logging.warning(f"预约失败：{times}")
+
     return success_list
 
 
 def main(users, action=False):
-    # 1. 第一步：如果是 GitHub Action，先把账号密码从环境变量里拿出来
-    # 这一步要在八点前做完，不能等八点到了才现拿
-    usernames, passwords = None, None
+
+    if not users:
+        raise ValueError("预约配置为空")
+
+    # 1. 读取账号密码
     if action:
+
         usernames, passwords = get_user_credentials(action)
 
-        # 2. 第二步：进入精准等待循环
-        import datetime
-        logging.info("GitHub Action 模式已启动，正在预热并等待北京时间 20:00:00...")
-        while True:
-            # 获取当前北京时间
-            now = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
-            # 一旦到了 19 点（或超过），立刻跳出循环去抢座
-            if now.hour >= 19:
-                logging.info(f"到达预定时间: {now.strftime('%H:%M:%S')}，开始抢座！")
-                break
-            time.sleep(0.3) # 稍微缩短检查间隔，提高精度
+        username_list = [
+            x.strip() for x in (usernames or "").split(",") if x.strip()
+        ]
 
-    # 3. 第三步：原有的抢座逻辑开始执行
-    current_time = get_current_time(action)
-    logging.info(f"start time {current_time}, action {'on' if action else 'off'}")
-    attempt_times = 0
-    success_list = None
+        password_list = [
+            x.strip() for x in (passwords or "").split(",") if x.strip()
+        ]
+
+        # 当前方案：三条预约任务共用一个账号
+        if len(username_list) != 1 or len(password_list) != 1:
+            raise ValueError(
+                "单账号多时间段预约时，USERNAMES 和 PASSWORDS "
+                "各只需要填写一组"
+            )
+
+        username = username_list[0]
+        password = password_list[0]
+
+    else:
+
+        username = users[0]["username"]
+        password = users[0]["password"]
+
+        if any(
+            user["username"] != username
+            or user["password"] != password
+            for user in users
+        ):
+            raise ValueError("多条预约记录必须使用同一个账号")
+
+    # 2. 判断今天是否需要预约
     current_dayofweek = get_current_dayofweek(action)
-    today_reservation_num = sum(
-        1 for d in users if current_dayofweek in d.get("daysofweek")
+
+    eligible_indices = [
+        i for i, user in enumerate(users)
+        if current_dayofweek in user["daysofweek"]
+    ]
+
+    today_reservation_num = len(eligible_indices)
+
+    if today_reservation_num == 0:
+        logging.info("今天没有需要预约的任务")
+        return
+
+    # 3. GitHub Actions 模式等待北京时间19:00
+    if action:
+
+        import datetime
+
+        logging.info("GitHub Action 已启动，等待北京时间19:00")
+
+        while True:
+
+            now = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+
+            if now.strftime("%H:%M:%S") >= "19:00:00":
+                logging.info(
+                    f"到达预约时间：{now.strftime('%H:%M:%S')}"
+                )
+                break
+
+            time.sleep(0.3)
+
+    # 4. 只创建一次 Session，只登录一次
+    s = create_logged_in_session(username, password)
+
+    # 5. 初始化三个预约任务的成功状态
+    success_list = [False] * len(users)
+
+    current_time = get_current_time(action)
+
+    logging.info(
+        f"开始预约，当前时间：{current_time}"
     )
-    
+
+    attempt_times = 0
+
+    # 6. 反复尝试尚未成功的预约任务
     while current_time < ENDTIME:
+
         attempt_times += 1
+
         success_list = login_and_reserve(
-            users, usernames, passwords, action, success_list
+            users,
+            s,
+            action,
+            success_list
         )
-        print(
-            f"attempt time {attempt_times}, time now {current_time}, success list {success_list}"
+
+        success_count = sum(
+            success_list[i] for i in eligible_indices
         )
-        current_time = get_current_time(action)
-        if success_list and sum(success_list) == today_reservation_num:
-            print(f"reserved successfully!")
+
+        logging.info(
+            f"第{attempt_times}轮，"
+            f"成功 {success_count}/{today_reservation_num}"
+        )
+
+        if success_count == today_reservation_num:
+            logging.info("全部预约成功！")
+            s.requests.close()
             return
+
+        time.sleep(SLEEPTIME)
+
+        current_time = get_current_time(action)
+
+    logging.warning(
+        f"预约时间结束，最终结果：{success_list}"
+    )
+
+    s.requests.close()
+
 
 def debug(users, action=False):
     logging.info(
