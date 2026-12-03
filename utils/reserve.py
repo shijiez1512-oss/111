@@ -231,16 +231,36 @@ class reserve:
         tl = max_loc
         return tl[0]
 
-    def submit(self, times, roomid, seatid, action):
-        for seat in seatid:
-            suc = False
-            while ~suc and self.max_attempt > 0:
+  def submit(self, times, roomid, seatid, action):
+
+    if isinstance(seatid, str):
+        seatid = [seatid]
+
+    for seat in seatid:
+
+        attempts_left = self.max_attempt
+
+        while attempts_left > 0:
+
+            try:
+
                 token, value = self._get_page_token(
-                    self.url.format(roomid, seat), require_value=True
+                    self.url.format(roomid, seat),
+                    require_value=True
                 )
-                logging.info(f"Get token: {token}")
-                captcha = self.resolve_captcha() if self.enable_slider else ""
-                logging.info(f"Captcha token {captcha}")
+
+                if not token or not value:
+                    raise RuntimeError("获取预约页面参数失败")
+
+                captcha = (
+                    self.resolve_captcha()
+                    if self.enable_slider
+                    else ""
+                )
+
+                if self.enable_slider and not captcha:
+                    raise RuntimeError("验证码未取得有效验证结果")
+
                 suc = self.get_submit(
                     self.submit_url,
                     times=times,
@@ -251,11 +271,25 @@ class reserve:
                     action=action,
                     value=value,
                 )
+
                 if suc:
-                    return suc
+                    logging.info(
+                        f"预约成功：{times[0]}-{times[1]}，座位{seat}"
+                    )
+                    return True
+
+            except Exception:
+
+                logging.exception(
+                    f"预约请求异常：{times}，座位{seat}"
+                )
+
+            attempts_left -= 1
+
+            if attempts_left > 0:
                 time.sleep(self.sleep_time)
-                self.max_attempt -= 1
-        return suc
+
+    return False
 
     def get_submit(
         self, url, times, token, roomid, seatid, captcha="", action=False, value=""
