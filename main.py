@@ -164,7 +164,7 @@ def main(users, action=False):
 
             now = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
 
-            if now.strftime("%H:%M:%S") >= "19:00:00":
+            if now.strftime("%H:%M:%S") >= "18:58:00":
                 logging.info(
                     f"到达预约时间：{now.strftime('%H:%M:%S')}"
                 )
